@@ -19,12 +19,10 @@ export function ChartWidget() {
     }
     try {
       const result = await fetchChartData()
-      // This will crash the component if result is undefined (caught by ErrorBoundary)
       setData(result as ChartData)
     } catch (err: unknown) {
       console.error('ChartWidget fetch error:', err)
       if (err instanceof RateLimitError) {
-        // Auto-retry after the server-specified delay; don't report to Sentry
         setError(`Rate limited — retrying in ${err.retryAfter}s`)
         retryTimer.current = setTimeout(() => load(), err.retryAfter * 1000)
       } else {
@@ -54,7 +52,6 @@ export function ChartWidget() {
 
   if (!data) return <><h2>Weekly Traffic</h2><p className="loading">Loading chart...</p></>
 
-  // This will throw if values contain NaN/null — caught by ErrorBoundary
   const max = Math.max(...data.values)
 
   return (

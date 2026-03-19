@@ -28,7 +28,6 @@ export function UserTable() {
     } catch (err: unknown) {
       console.error('UserTable fetch error:', err)
       if (err instanceof RateLimitError) {
-        // Auto-retry after the server-specified delay; don't report to Sentry
         setError(`Rate limited — retrying in ${err.retryAfter}s`)
         retryTimer.current = setTimeout(() => load(), err.retryAfter * 1000)
       } else {
