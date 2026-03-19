@@ -71,8 +71,9 @@ function sharedApiFailures(endpoint: string): Array<() => never> {
   ];
 }
 
-// ~30% chance of a shared/groupable error on any API call
+// ~30% chance of a shared/groupable error on any API call — only in non-production environments
 function maybeSharedFailure(endpoint: string): boolean {
+  if (import.meta.env.PROD) return false;
   if (Math.random() < 0.30) {
     const failures = sharedApiFailures(endpoint);
     failures[Math.floor(Math.random() * failures.length)]();
