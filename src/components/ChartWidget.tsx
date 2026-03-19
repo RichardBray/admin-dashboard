@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react'
-import { fetchChartData, captureError } from './api'
+import { useEffect, useRef, useState } from 'react'
+import { fetchChartData, captureError, RateLimitError } from './api'
 
 interface ChartData {
   labels: string[]
@@ -9,21 +9,38 @@ interface ChartData {
 export function ChartWidget() {
   const [data, setData] = useState<ChartData | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const retryTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   const load = async () => {
     setError(null)
+    if (retryTimer.current) {
+      clearTimeout(retryTimer.current)
+      retryTimer.current = null
+    }
     try {
       const result = await fetchChartData()
       // This will crash the component if result is undefined (caught by ErrorBoundary)
       setData(result as ChartData)
     } catch (err: unknown) {
       console.error('ChartWidget fetch error:', err)
-      captureError(err)
-      setError(err instanceof Error ? err.message : String(err))
+      if (err instanceof RateLimitError) {
+        // Auto-retry after the server-specified delay; don't report to Sentry
+        setError(`Rate limited — retrying in ${err.retryAfter}s`)
+        retryTimer.current = setTimeout(() => load(), err.retryAfter * 1000)
+      } else {
+        captureError(err)
+        setError(err instanceof Error ? err.message : String(err))
+      }
     }
   }
 
-  useEffect(() => { load() }, [])
+  useEffect(() => {
+    load()
+    return () => {
+      if (retryTimer.current) clearTimeout(retryTimer.current)
+    }
+  }, [])
+
 
   if (error) {
     return (

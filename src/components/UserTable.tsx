@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react'
-import { fetchUsers, captureError } from './api'
+import { useEffect, useRef, useState } from 'react'
+import { fetchUsers, captureError, RateLimitError } from './api'
 
 interface User {
   id: number
@@ -13,23 +13,39 @@ export function UserTable() {
   const [users, setUsers] = useState<User[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
+  const retryTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   const load = async () => {
     setLoading(true)
     setError(null)
+    if (retryTimer.current) {
+      clearTimeout(retryTimer.current)
+      retryTimer.current = null
+    }
     try {
       const data = await fetchUsers()
       setUsers(data as User[])
     } catch (err: unknown) {
       console.error('UserTable fetch error:', err)
-      captureError(err)
-      setError(err instanceof Error ? err.message : String(err))
+      if (err instanceof RateLimitError) {
+        // Auto-retry after the server-specified delay; don't report to Sentry
+        setError(`Rate limited — retrying in ${err.retryAfter}s`)
+        retryTimer.current = setTimeout(() => load(), err.retryAfter * 1000)
+      } else {
+        captureError(err)
+        setError(err instanceof Error ? err.message : String(err))
+      }
     } finally {
       setLoading(false)
     }
   }
 
-  useEffect(() => { load() }, [])
+  useEffect(() => {
+    load()
+    return () => {
+      if (retryTimer.current) clearTimeout(retryTimer.current)
+    }
+  }, [])
 
   return (
     <>
