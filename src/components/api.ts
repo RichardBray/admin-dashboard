@@ -96,7 +96,28 @@ function shouldFail(rate = 0.35) {
   return Math.random() < rate;
 }
 
+const TRANSIENT_HTTP_STATUSES = new Set([502, 503, 504]);
+
+async function withRetry<T>(fn: () => Promise<T>, retries = 3, baseDelayMs = 500): Promise<T> {
+  let lastError: unknown;
+  for (let attempt = 0; attempt <= retries; attempt++) {
+    try {
+      return await fn();
+    } catch (err) {
+      lastError = err;
+      const isTransient =
+        (err instanceof ApiHttpError && TRANSIENT_HTTP_STATUSES.has(err.status)) ||
+        err instanceof NetworkError ||
+        err instanceof TimeoutError;
+      if (!isTransient || attempt === retries) throw err;
+      await new Promise(resolve => setTimeout(resolve, baseDelayMs * 2 ** attempt));
+    }
+  }
+  throw lastError;
+}
+
 export async function fetchUsers() {
+  return withRetry(async () => {
   await randomDelay();
   maybeSharedFailure('/api/users');
 
@@ -112,6 +133,7 @@ export async function fetchUsers() {
   }
 
   return [...USERS];
+  });
 }
 
 export async function fetchChartData() {
