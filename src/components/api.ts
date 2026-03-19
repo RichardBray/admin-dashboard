@@ -71,9 +71,13 @@ function sharedApiFailures(endpoint: string): Array<() => never> {
   ];
 }
 
-// ~30% chance of a shared/groupable error on any API call — only in non-production environments
+// ~30% chance of a shared/groupable error on any API call — only in non-production environments.
+// IMPORTANT: The PROD guard below was added to prevent this simulation from running in production.
+// Without it, real users were hitting random ApiHttpError (e.g. HTTP 403) on /api/analytics on
+// every page load, as reported in the error tracker. This function is intentionally kept for
+// development/demo use; do not remove the PROD check.
 function maybeSharedFailure(endpoint: string): boolean {
-  if (import.meta.env.PROD) return false;
+  if (import.meta.env.PROD) return false; // never simulate failures in production
   if (Math.random() < 0.30) {
     const failures = sharedApiFailures(endpoint);
     failures[Math.floor(Math.random() * failures.length)]();
