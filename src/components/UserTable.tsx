@@ -1,0 +1,63 @@
+import { useEffect, useState } from 'react'
+import { fetchUsers, captureError } from './api'
+
+interface User {
+  id: number
+  name: string
+  email: string
+  status: string
+  role: string
+}
+
+export function UserTable() {
+  const [users, setUsers] = useState<User[]>([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+
+  const load = async () => {
+    setLoading(true)
+    setError(null)
+    try {
+      const data = await fetchUsers()
+      setUsers(data as User[])
+    } catch (err: unknown) {
+      console.error('UserTable fetch error:', err)
+      captureError(err)
+      setError(err instanceof Error ? err.message : String(err))
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  useEffect(() => { load() }, [])
+
+  return (
+    <>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+        <h2>Users</h2>
+        <button onClick={load} style={{ fontSize: 13, padding: '4px 12px' }}>Refresh</button>
+      </div>
+
+      {loading && <p className="loading">Loading users...</p>}
+      {error && <p className="error-msg">Error: {error}</p>}
+
+      {!loading && !error && (
+        <table>
+          <thead>
+            <tr><th>Name</th><th>Email</th><th>Role</th><th>Status</th></tr>
+          </thead>
+          <tbody>
+            {users.map(user => (
+              <tr key={user.id}>
+                <td>{user.name.toUpperCase()}</td>
+                <td>{user.email}</td>
+                <td>{user.role}</td>
+                <td><span className={`status ${user.status}`}>{user.status}</span></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </>
+  )
+}
